@@ -3,20 +3,27 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Http\Request;
-use App\Models\Conversation;
 use App\Models\CompanySite;
+use App\Models\Conversation;
 use App\Models\Message;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class ChatController extends Controller
 {
-   public function index(Request $request)
+    public function index(Request $request)
     {
         $agent = Auth::guard('agent')->user();
         $status = $request->get('status', 'open');
         $siteId = $request->get('site');
-        $site = CompanySite::find($siteId);
+
+        $site = $siteId
+            ? CompanySite::where('company_id', $agent->company_id)->find($siteId)
+            : null;
+
+        if ($siteId && ! $site) {
+            abort(404);
+        }
 
         $query = Conversation::where('company_id', $agent->company_id)
             ->where('status', $status);
@@ -26,15 +33,15 @@ class ChatController extends Controller
         }
 
         $conversations = $query
+            ->with('messages')
             ->withCount([
                 'messages as unread_count' => function ($q) {
                     $q->where('sender_type', 'visitor')
-                    ->where('is_read', false);
-                }
+                        ->where('is_read', false);
+                },
             ])
             ->latest()
             ->get();
-
 
         $unreadQuery = Conversation::where('company_id', $agent->company_id)
             ->where('status', 'open');
@@ -47,12 +54,11 @@ class ChatController extends Controller
             ->withCount([
                 'messages as unread_count' => function ($q) {
                     $q->where('sender_type', 'visitor')
-                    ->where('is_read', false);
-                }
+                        ->where('is_read', false);
+                },
             ])
             ->get()
             ->sum('unread_count');
-
 
         return view('agent.chats.index', compact(
             'conversations',
@@ -62,15 +68,15 @@ class ChatController extends Controller
             'site'
         ));
     }
+
     public function leave(Conversation $conversation)
     {
         $agent = Auth::guard('agent')->user();
+        $this->ensureSameCompany($conversation, $agent->company_id);
 
-        if ($conversation->company_id != $agent->company_id) abort(403);
-
-        if ($conversation->assigned_agent_id == $agent->id) {
+        if ((int) $conversation->assigned_agent_id === (int) $agent->id) {
             $conversation->update([
-                'assigned_agent_id' => null
+                'assigned_agent_id' => null,
             ]);
         }
 
@@ -80,48 +86,61 @@ class ChatController extends Controller
     public function fetchNew(Conversation $conversation)
     {
         $agent = Auth::guard('agent')->user();
+        $this->ensureSameCompany($conversation, $agent->company_id);
 
-        if ($conversation->company_id != $agent->company_id) abort(403);
-
-        $afterId = request('after_id', 0);
+        $afterId = (int) request('after_id', 0);
 
         $messages = $conversation->messages()
             ->where('id', '>', $afterId)
             ->orderBy('id')
-            ->get()
-            ->map(function ($m) {
-                return [
-                    'id' => $m->id,
-                    'sender_type' => $m->sender_type,
-                    'message' => $m->message,
-                    'created_at' => $m->created_at,
-                ];
-            });
+            ->get();
+
+        $visitorMessageIds = $messages
+            ->where('sender_type', 'visitor')
+            ->where('is_read', false)
+            ->pluck('id');
+
+        if ($visitorMessageIds->isNotEmpty()) {
+            Message::whereIn('id', $visitorMessageIds)
+                ->update(['is_read' => true]);
+        }
 
         return response()->json([
-            'messages' => $messages
+            'messages' => $messages->map(fn (Message $message) => $this->mapMessage($message))->values(),
         ]);
     }
 
     public function show(Conversation $conversation)
     {
         $agent = Auth::guard('agent')->user();
+        $this->ensureSameCompany($conversation, $agent->company_id);
 
-        if ($conversation->company_id != $agent->company_id) abort(403);
-
-        $conversation->load('messages');
         $conversation->messages()
             ->where('sender_type', 'visitor')
             ->where('is_read', false)
             ->update(['is_read' => true]);
 
+        $conversation->load([
+            'messages' => fn ($query) => $query->orderBy('id'),
+        ]);
+
         return view('agent.chats.show', compact('conversation'));
     }
 
-    public function join(Conversation $conversation)
+    public function join(Request $request, Conversation $conversation)
     {
         $agent = Auth::guard('agent')->user();
-        if ($conversation->company_id != $agent->company_id) abort(403);
+        $this->ensureSameCompany($conversation, $agent->company_id);
+
+        if (
+            ! empty($conversation->assigned_agent_id) &&
+            (int) $conversation->assigned_agent_id !== (int) $agent->id
+        ) {
+            return response()->json([
+                'success' => false,
+                'error' => 'This chat is already assigned to another agent.',
+            ], 409);
+        }
 
         $conversation->update([
             'assigned_agent_id' => $agent->id,
@@ -131,13 +150,19 @@ class ChatController extends Controller
             'ai_started_at' => null,
         ]);
 
-        // Optional: tell visitor that human joined (also triggers SSE)
-        Message::create([
+        $systemMessage = Message::create([
             'conversation_id' => $conversation->id,
             'sender_type' => 'system',
             'sender_id' => null,
             'message' => 'A human support agent joined the chat.',
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $this->mapMessage($systemMessage),
+            ]);
+        }
 
         return back();
     }
@@ -145,31 +170,57 @@ class ChatController extends Controller
     public function reply(Request $request, Conversation $conversation)
     {
         $agent = Auth::guard('agent')->user();
+        $this->ensureSameCompany($conversation, $agent->company_id);
 
-        if ($conversation->company_id != $agent->company_id) abort(403);
+        $validated = $request->validate([
+            'message' => 'required|string|max:3000',
+        ]);
 
-        if ($conversation->assigned_agent_id != $agent->id) {
+        if ((int) $conversation->assigned_agent_id !== (int) $agent->id) {
             return response()->json(['error' => 'Join first'], 403);
         }
 
-        Message::create([
+        $message = Message::create([
             'conversation_id' => $conversation->id,
             'sender_type' => 'agent',
             'sender_id' => $agent->id,
-            'message' => $request->message
+            'message' => $validated['message'],
         ]);
 
-        return response()->json(['success' => true]);
+        return response()->json([
+            'success' => true,
+            'message' => $this->mapMessage($message),
+        ]);
     }
 
-    public function close(Conversation $conversation)
+    public function close(Request $request, Conversation $conversation)
     {
         $agent = Auth::guard('agent')->user();
-
-        if ($conversation->company_id != $agent->company_id) abort(403);
+        $this->ensureSameCompany($conversation, $agent->company_id);
 
         $conversation->update(['status' => 'closed']);
 
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true]);
+        }
+
         return back();
+    }
+
+    private function ensureSameCompany(Conversation $conversation, int $companyId): void
+    {
+        if ((int) $conversation->company_id !== (int) $companyId) {
+            abort(403);
+        }
+    }
+
+    private function mapMessage(Message $message): array
+    {
+        return [
+            'id' => (int) $message->id,
+            'sender_type' => (string) $message->sender_type,
+            'message' => (string) $message->message,
+            'created_at' => optional($message->created_at)->toIso8601String(),
+        ];
     }
 }

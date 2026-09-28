@@ -8,10 +8,9 @@
 @endphp
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    document.body.dataset.currentConversationId = '{{ $conversation->id }}';
-    document.body.dataset.currentSiteId = '{{ $conversation->site_id }}';
-});
+// This runs before the layout's global SSE listener is initialized.
+document.body.dataset.currentConversationId = '{{ $conversation->id }}';
+document.body.dataset.currentSiteId = '{{ $conversation->company_site_id }}';
 </script>
 
 <div class="chat-header neon-card p-3 mb-3 d-flex justify-content-between align-items-center">
@@ -40,6 +39,7 @@ document.addEventListener('DOMContentLoaded', function () {
     @foreach($conversation->messages as $msg)
         @php
             $msgDate = $msg->created_at->format('Y-m-d');
+            $isAgentSide = in_array($msg->sender_type, ['agent', 'ai'], true);
         @endphp
 
         @if($lastDate !== $msgDate)
@@ -62,14 +62,14 @@ document.addEventListener('DOMContentLoaded', function () {
             @php $lastDate = $msgDate; @endphp
         @endif
 
-        <div class="chat-row {{ $msg->sender_type === 'agent' ? 'chat-agent' : ($msg->sender_type === 'system' ? 'chat-system' : 'chat-user') }}"
+        <div class="chat-row {{ $isAgentSide ? 'chat-agent' : ($msg->sender_type === 'system' ? 'chat-system' : 'chat-user') }}"
              data-id="{{ $msg->id }}"
              data-time="{{ $msg->created_at->toIso8601String() }}">
 
             @if($msg->sender_type !== 'system')
                 <div class="avatar">
-                    @if($msg->sender_type === 'agent')
-                        <img src="{{ $agentAvatar }}" alt="Agent">
+                    @if($isAgentSide)
+                        <img src="{{ $agentAvatar }}" alt="{{ $msg->sender_type === 'ai' ? 'AI Assistant' : 'Agent' }}">
                     @else
                         <div class="user-circle">
                             <i class="fa fa-user"></i>
@@ -79,6 +79,9 @@ document.addEventListener('DOMContentLoaded', function () {
             @endif
 
             <div class="{{ $msg->sender_type !== 'system' ? 'chat-bubble' : '' }}">
+                @if($msg->sender_type === 'ai')
+                    <div class="small text-muted mb-1">AI Assistant</div>
+                @endif
                 <div class="chat-message">{{ $msg->message }}</div>
                 <div class="chat-time">{{ $msg->created_at->format('H:i') }}</div>
             </div>
@@ -194,8 +197,8 @@ document.addEventListener('DOMContentLoaded', function () {
 .date-divider::after { right: 0; }
 
 @keyframes fadeIn {
-    from { opacity:0; transform:translateY(5px);}
-    to { opacity:1; transform:translateY(0);}
+    from { opacity:0; transform:translateY(5px); }
+    to { opacity:1; transform:translateY(0); }
 }
 
 .chat-system {
@@ -219,8 +222,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const chatBox = document.getElementById("chat-box");
     const conversationId = Number(chatBox.dataset.conversationId);
     let lastMessageId = Number(chatBox.dataset.lastId || 0);
-
     let isJoined = {{ $conversation->assigned_agent_id == $agent->id ? 'true' : 'false' }};
+    let fetchInProgress = false;
 
     const messageInput = document.getElementById("agent-message");
     const sendBtn = document.getElementById("send-btn");
@@ -303,13 +306,14 @@ document.addEventListener("DOMContentLoaded", function () {
                     <div class="chat-time">${time}</div>
                 </div>
             `;
-        } else if (msg.sender_type === 'agent') {
+        } else if (msg.sender_type === 'agent' || msg.sender_type === 'ai') {
             row.className = "chat-row chat-agent";
             row.innerHTML = `
                 <div class="avatar">
-                    <img src="{{ $agentAvatar }}" alt="Agent">
+                    <img src="{{ $agentAvatar }}" alt="${msg.sender_type === 'ai' ? 'AI Assistant' : 'Agent'}">
                 </div>
                 <div class="chat-bubble">
+                    ${msg.sender_type === 'ai' ? '<div class="small text-muted mb-1">AI Assistant</div>' : ''}
                     <div class="chat-message">${escapeHtml(msg.message)}</div>
                     <div class="chat-time">${time}</div>
                 </div>
@@ -332,13 +336,28 @@ document.addEventListener("DOMContentLoaded", function () {
         scrollBottom();
     }
 
-    function fetchNewMessages() {
-        fetch(`/agent/chats/${conversationId}/fetch-new?after_id=${lastMessageId}`)
-            .then(r => r.json())
-            .then(data => {
-                if (!data || !data.messages) return;
-                data.messages.forEach(appendMessage);
+    async function fetchNewMessages() {
+        if (fetchInProgress) return;
+        fetchInProgress = true;
+
+        try {
+            const response = await fetch(`/agent/chats/${conversationId}/fetch-new?after_id=${lastMessageId}`, {
+                headers: { "Accept": "application/json" }
             });
+
+            if (!response.ok) {
+                throw new Error(`fetch-new failed with HTTP ${response.status}`);
+            }
+
+            const data = await response.json();
+            if (!data || !Array.isArray(data.messages)) return;
+
+            data.messages.forEach(appendMessage);
+        } catch (error) {
+            console.error('Failed to fetch new chat messages', error);
+        } finally {
+            fetchInProgress = false;
+        }
     }
 
     function renderJoinButton() {
@@ -357,19 +376,29 @@ document.addEventListener("DOMContentLoaded", function () {
         const joinBtn = document.getElementById("join-btn");
         if (!joinBtn) return;
 
-        joinBtn.addEventListener("click", function () {
-            fetch(`/agent/chats/${conversationId}/join`, {
-                method: "POST",
-                headers: {
-                    "X-CSRF-TOKEN": "{{ csrf_token() }}",
-                    "Accept": "application/json"
+        joinBtn.addEventListener("click", async function () {
+            try {
+                const response = await fetch(`/agent/chats/${conversationId}/join`, {
+                    method: "POST",
+                    headers: {
+                        "X-CSRF-TOKEN": "{{ csrf_token() }}",
+                        "Accept": "application/json"
+                    }
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || `Join failed with HTTP ${response.status}`);
                 }
-            })
-            .then(r => r.json())
-            .then(() => {
+
+                if (data.message) appendMessage(data.message);
                 renderLeaveButton();
                 messageInput.focus();
-            });
+            } catch (error) {
+                console.error('Failed to join chat', error);
+                alert(error.message || 'Unable to join this chat.');
+            }
         });
     }
 
@@ -377,62 +406,95 @@ document.addEventListener("DOMContentLoaded", function () {
         const leaveBtn = document.getElementById("leave-btn");
         if (!leaveBtn) return;
 
-        leaveBtn.addEventListener("click", function () {
-            fetch(`/agent/chats/${conversationId}/leave`, {
-                method: "POST",
-                headers: {
-                    "X-CSRF-TOKEN": "{{ csrf_token() }}",
-                    "Accept": "application/json"
+        leaveBtn.addEventListener("click", async function () {
+            try {
+                const response = await fetch(`/agent/chats/${conversationId}/leave`, {
+                    method: "POST",
+                    headers: {
+                        "X-CSRF-TOKEN": "{{ csrf_token() }}",
+                        "Accept": "application/json"
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Leave failed with HTTP ${response.status}`);
                 }
-            })
-            .then(r => r.json())
-            .then(() => {
+
                 renderJoinButton();
-            });
+            } catch (error) {
+                console.error('Failed to leave chat', error);
+            }
         });
     }
 
     if (sendBtn) {
-        sendBtn.addEventListener("click", function () {
+        sendBtn.addEventListener("click", async function () {
             if (!isJoined || messageInput.disabled) return;
 
             const message = messageInput.value.trim();
             if (!message) return;
 
-            fetch(`/agent/chats/${conversationId}/reply`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": "{{ csrf_token() }}",
-                    "Accept": "application/json"
-                },
-                body: JSON.stringify({ message: message })
-            })
-            .then(r => r.json())
-            .then((data) => {
+            sendBtn.disabled = true;
+
+            try {
+                const response = await fetch(`/agent/chats/${conversationId}/reply`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRF-TOKEN": "{{ csrf_token() }}",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify({ message: message })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || `Send failed with HTTP ${response.status}`);
+                }
+
                 messageInput.value = "";
 
-                if (data && data.message) {
+                if (data.message) {
                     appendMessage(data.message);
                 } else {
-                    fetchNewMessages();
+                    await fetchNewMessages();
                 }
-            });
+            } catch (error) {
+                console.error('Failed to send message', error);
+            } finally {
+                sendBtn.disabled = !isJoined;
+            }
         });
 
-        messageInput.addEventListener("keydown", function (e) {
-            if (e.key === "Enter") {
-                e.preventDefault();
+        messageInput.addEventListener("keydown", function (event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
                 sendBtn.click();
             }
         });
     }
 
-    window.addEventListener('agent-company-message', function (e) {
-        const detail = e.detail || {};
+    window.addEventListener('agent-company-message', function (event) {
+        const detail = event.detail || {};
+
         if (Number(detail.conversation_id || 0) === conversationId) {
             fetchNewMessages();
         }
+    });
+
+    // SSE is the primary mechanism. Polling is a fallback in case a proxy,
+    // browser, or server closes/misses the SSE connection.
+    const pollTimer = window.setInterval(fetchNewMessages, 5000);
+
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+            fetchNewMessages();
+        }
+    });
+
+    window.addEventListener('beforeunload', function () {
+        window.clearInterval(pollTimer);
     });
 
     scrollBottom();

@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Widget;
 
-use App\Http\Controllers\Controller;
 use App\Helpers\AgentPresence;
+use App\Http\Controllers\Controller;
 use App\Jobs\AiRespondToConversationJob;
 use App\Mail\ChatWaitingMail;
 use App\Models\Agent;
@@ -12,8 +12,10 @@ use App\Models\Message;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Throwable;
 
 class WidgetChatController extends Controller
 {
@@ -24,19 +26,19 @@ class WidgetChatController extends Controller
         return $request->attributes->get('company_site');
     }
 
-    private function waitUntil(Conversation $conv)
+    private function waitUntil(Conversation $conversation)
     {
-        return $conv->created_at->copy()->addSeconds(self::WAIT_SECONDS);
+        return $conversation->created_at->copy()->addSeconds(self::WAIT_SECONDS);
     }
 
     public function validateKey(Request $request)
     {
         $site = $this->site($request);
 
-        if (!$site) {
+        if (! $site) {
             return response()->json([
                 'valid' => false,
-                'message' => 'Invalid or inactive widget key.'
+                'message' => 'Invalid or inactive widget key.',
             ], 404);
         }
 
@@ -68,7 +70,6 @@ class WidgetChatController extends Controller
             'visitor_email' => $request->email,
         ]);
 
-        // System message => triggers BOTH SSE streams via Message::created() hook
         Message::create([
             'conversation_id' => $conversation->id,
             'sender_type' => 'system',
@@ -76,7 +77,13 @@ class WidgetChatController extends Controller
             'message' => 'Chat started. A support agent will join shortly.',
         ]);
 
-        // If no agents online => join AI instantly
+        Log::info('CHAT_STARTED', [
+            'conversation_id' => $conversation->id,
+            'company_id' => $conversation->company_id,
+            'site_id' => $conversation->company_site_id,
+            'agents_online' => $onlineAgents->count(),
+        ]);
+
         if ($onlineAgents->isEmpty()) {
             $this->joinAiAndNotify($conversation);
             $conversation->refresh();
@@ -95,7 +102,7 @@ class WidgetChatController extends Controller
         $site = $this->site($request);
 
         $request->validate([
-            'uuid' => 'required|string'
+            'uuid' => 'required|string',
         ]);
 
         $conversation = Conversation::where('uuid', $request->uuid)
@@ -103,37 +110,43 @@ class WidgetChatController extends Controller
             ->where('status', 'open')
             ->firstOrFail();
 
-        // Human joined?
-        if (!empty($conversation->assigned_agent_id)) {
+        if (! empty($conversation->assigned_agent_id)) {
             return response()->json([
                 'assigned' => true,
-                'handled_by' => 'human'
+                'handled_by' => 'human',
             ]);
         }
 
-        // AI already joined?
         if ($conversation->handled_by === 'ai') {
             return response()->json([
                 'assigned' => true,
-                'handled_by' => 'ai'
+                'handled_by' => 'ai',
             ]);
         }
 
-        // Still waiting
         $waitUntil = $this->waitUntil($conversation);
+
         if (now()->lt($waitUntil)) {
             return response()->json([
                 'assigned' => false,
-                'wait_remaining' => now()->diffInSeconds($waitUntil)
+                'wait_remaining' => now()->diffInSeconds($waitUntil),
             ]);
         }
 
-        // Expired => join AI
-        $this->joinAiAndNotify($conversation);
+        $joined = $this->joinAiAndNotify($conversation);
+        $conversation->refresh();
+
+        if (! $joined && $conversation->handled_by !== 'ai') {
+            return response()->json([
+                'assigned' => false,
+                'handled_by' => $conversation->handled_by,
+                'retry_after' => 5,
+            ]);
+        }
 
         return response()->json([
             'assigned' => true,
-            'handled_by' => 'ai'
+            'handled_by' => $conversation->handled_by === 'ai' ? 'ai' : 'human',
         ]);
     }
 
@@ -146,7 +159,7 @@ class WidgetChatController extends Controller
             ->where('company_site_id', $site->id)
             ->first();
 
-        if (!$conversation) {
+        if (! $conversation) {
             return response()->json(['valid' => false], 404);
         }
 
@@ -154,7 +167,7 @@ class WidgetChatController extends Controller
             ->orderBy('id')
             ->limit(200)
             ->get()
-            ->map(fn ($m) => $this->mapMessage($m));
+            ->map(fn ($message) => $this->mapMessage($message));
 
         return response()->json([
             'valid' => true,
@@ -174,60 +187,81 @@ class WidgetChatController extends Controller
             ->where('company_site_id', $site->id)
             ->firstOrFail();
 
-        $msgs = $conversation->messages()
+        $messages = $conversation->messages()
             ->where('id', '>', $afterId)
             ->orderBy('id')
             ->get()
-            ->map(fn ($m) => $this->mapMessage($m));
+            ->map(fn ($message) => $this->mapMessage($message));
 
-        return response()->json(['messages' => $msgs]);
+        return response()->json(['messages' => $messages]);
     }
 
     public function sendMessage(Request $request)
     {
         $site = $this->site($request);
 
-        $request->validate([
+        $validated = $request->validate([
             'uuid' => 'required|string',
             'message' => 'required|string|max:3000',
         ]);
 
-        $conversation = Conversation::where('uuid', $request->uuid)
+        $conversation = Conversation::where('uuid', $validated['uuid'])
             ->where('company_site_id', $site->id)
             ->where('status', 'open')
             ->firstOrFail();
 
-        // Visitor message => triggers SSE automatically
-        Message::create([
+        $visitorMessage = Message::create([
             'conversation_id' => $conversation->id,
             'sender_type' => 'visitor',
             'sender_id' => null,
-            'message' => $request->message,
+            'message' => $validated['message'],
         ]);
 
         $conversation->refresh();
 
-        // Fallback requirement:
-        // If frontend never called checkAssignment(),
-        // after 1 minute + on next visitor message => join AI.
         $waitUntil = $this->waitUntil($conversation);
 
         if (
-            empty($conversation->assigned_agent_id)
-            && $conversation->handled_by !== 'ai'
-            && now()->gte($waitUntil)
+            empty($conversation->assigned_agent_id) &&
+            $conversation->handled_by !== 'ai' &&
+            now()->gte($waitUntil)
         ) {
             $this->joinAiAndNotify($conversation);
             $conversation->refresh();
         }
 
-        // If AI is active => respond async (best performance)
-        if ($conversation->handled_by === 'ai') {
-            AiRespondToConversationJob::dispatch($conversation->id)
-                ->delay(now()->addSeconds(2)); // debounce burst typing
+        if ($conversation->handled_by === 'ai' && empty($conversation->assigned_agent_id)) {
+            try {
+                $connection = (string) config('openai.queue_connection', 'deferred');
+                $queue = (string) config('openai.queue', 'default');
+
+                AiRespondToConversationJob::dispatch($conversation->id)
+                    ->onConnection($connection)
+                    ->onQueue($queue);
+
+                Log::info('AI_JOB_DISPATCHED', [
+                    'conversation_id' => $conversation->id,
+                    'visitor_message_id' => $visitorMessage->id,
+                    'connection' => $connection,
+                    'queue' => $queue,
+                ]);
+            } catch (Throwable $e) {
+                Log::error('AI_JOB_DISPATCH_FAILED', [
+                    'conversation_id' => $conversation->id,
+                    'visitor_message_id' => $visitorMessage->id,
+                    'exception' => get_class($e),
+                    'message' => $e->getMessage(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                ]);
+            }
         }
 
-        return response()->json(['ok' => true]);
+        return response()->json([
+            'ok' => true,
+            'message_id' => $visitorMessage->id,
+            'handled_by' => $conversation->handled_by,
+        ]);
     }
 
     public function end(Request $request)
@@ -244,7 +278,6 @@ class WidgetChatController extends Controller
 
         $conversation->update(['status' => 'closed']);
 
-        // System message => triggers SSE update
         Message::create([
             'conversation_id' => $conversation->id,
             'sender_type' => 'system',
@@ -277,13 +310,15 @@ class WidgetChatController extends Controller
                     echo "id: {$latest}\n";
                     echo "event: message\n";
                     echo "data: {\"ok\":true}\n\n";
-                    @ob_flush(); @flush();
+                    @ob_flush();
+                    @flush();
                     return;
                 }
 
                 echo "event: ping\n";
                 echo "data: {}\n\n";
-                @ob_flush(); @flush();
+                @ob_flush();
+                @flush();
 
                 sleep($sleep);
             }
@@ -300,66 +335,107 @@ class WidgetChatController extends Controller
         return "conv:{$uuid}:last_msg_id";
     }
 
-    /**
-     * AI join is DB-locked to prevent double "AI joined" messages.
-     */
-    private function joinAiAndNotify(Conversation $conversation): void
+    private function joinAiAndNotify(Conversation $conversation): bool
     {
-        DB::transaction(function () use ($conversation) {
+        Log::info('AI_JOIN_ATTEMPT', [
+            'conversation_id' => $conversation->id,
+            'company_id' => $conversation->company_id,
+            'site_id' => $conversation->company_site_id,
+        ]);
 
-            $conv = Conversation::whereKey($conversation->id)
-                ->lockForUpdate()
-                ->first();
+        $joined = false;
 
-            // Human joined? stop.
-            if (!empty($conv->assigned_agent_id)) {
-                return;
+        try {
+            DB::transaction(function () use ($conversation, &$joined) {
+                $lockedConversation = Conversation::whereKey($conversation->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $lockedConversation) {
+                    Log::warning('AI_JOIN_SKIPPED_CONVERSATION_MISSING', [
+                        'conversation_id' => $conversation->id,
+                    ]);
+                    return;
+                }
+
+                if (! empty($lockedConversation->assigned_agent_id)) {
+                    Log::info('AI_JOIN_SKIPPED_HUMAN_ASSIGNED', [
+                        'conversation_id' => $lockedConversation->id,
+                        'assigned_agent_id' => $lockedConversation->assigned_agent_id,
+                    ]);
+                    return;
+                }
+
+                if ($lockedConversation->handled_by === 'ai') {
+                    $joined = true;
+                    return;
+                }
+
+                $lockedConversation->update([
+                    'handled_by' => 'ai',
+                    'ai_started_at' => now(),
+                    'assigned_at' => now(),
+                    // Do not hard-code user ID 1. This field has a foreign key
+                    // and can make the transaction fail when that user is absent.
+                    'assigned_user_id' => null,
+                ]);
+
+                Message::create([
+                    'conversation_id' => $lockedConversation->id,
+                    'sender_type' => 'system',
+                    'sender_id' => null,
+                    'message' => 'AI assistant joined the chat.',
+                ]);
+
+                $configuredSenderId = config('app.ai_agent_id');
+
+                Message::create([
+                    'conversation_id' => $lockedConversation->id,
+                    'sender_type' => 'ai',
+                    'sender_id' => $configuredSenderId ? (int) $configuredSenderId : null,
+                    'message' => "👋 Hi! I'm your AI assistant. All human agents are busy right now, but I can help. What can I assist you with?",
+                ]);
+
+                Message::create([
+                    'conversation_id' => $lockedConversation->id,
+                    'sender_type' => 'system',
+                    'sender_id' => null,
+                    'message' => 'We have notified our support staff, they will join shortly.',
+                ]);
+
+                $joined = true;
+            });
+
+            if ($joined) {
+                Log::info('AI_JOINED_CONVERSATION', [
+                    'conversation_id' => $conversation->id,
+                ]);
+
+                $this->notifyCompanyAgentsByEmail($conversation);
             }
 
-            // AI already joined? stop.
-            if ($conv->handled_by === 'ai') {
-                return;
-            }
-
-            $conv->update([
-                'handled_by' => 'ai',
-                'ai_started_at' => now(),
-                'assigned_at' => now(),
-                'assigned_user_id' => 1
+            return $joined;
+        } catch (Throwable $e) {
+            Log::error('AI_JOIN_FAILED', [
+                'conversation_id' => $conversation->id,
+                'company_id' => $conversation->company_id,
+                'site_id' => $conversation->company_site_id,
+                'exception' => get_class($e),
+                'message' => $e->getMessage(),
+                'code' => $e->getCode(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
             ]);
 
-            // Messages => SSE auto
-            Message::create([
-                'conversation_id' => $conv->id,
-                'sender_type' => 'system',
-                'sender_id' => null,
-                'message' => 'AI assistant joined the chat.',
-            ]);
-
-            Message::create([
-                'conversation_id' => $conv->id,
-                'sender_type' => 'ai',
-                'sender_id' => (int) config('app.ai_agent_id'),
-                'message' => "👋 Hi! I’m your AI assistant. All human agents are busy right now, but I can help. What can I assist you with?",
-            ]);
-
-            Message::create([
-                'conversation_id' => $conv->id,
-                'sender_type' => 'system',
-                'sender_id' => null,
-                'message' => 'We have notified our support staff, they will join shortly.',
-            ]);
-        });
-
-        // Email notify (throttled)
-        $this->notifyCompanyAgentsByEmail($conversation);
+            return false;
+        }
     }
 
     private function notifyCompanyAgentsByEmail(Conversation $conversation): void
     {
         $key = "conv:{$conversation->uuid}:agents_emailed";
 
-        if (!Cache::add($key, 1, now()->addMinutes(10))) {
+        if (! Cache::add($key, 1, now()->addMinutes(10))) {
             return;
         }
 
@@ -368,28 +444,38 @@ class WidgetChatController extends Controller
             ->get();
 
         foreach ($agents as $agent) {
-            Mail::to($agent->email)->queue(new ChatWaitingMail($conversation));
+            try {
+                Mail::to($agent->email)->send(new ChatWaitingMail($conversation));
+            } catch (Throwable $e) {
+                Log::error('CHAT_WAITING_EMAIL_FAILED', [
+                    'conversation_id' => $conversation->id,
+                    'agent_id' => $agent->id,
+                    'exception' => get_class($e),
+                    'message' => $e->getMessage(),
+                ]);
+            }
         }
     }
 
-    private function mapMessage($m): array
+    private function mapMessage($message): array
     {
-        // AI should look like agent in widget UI
-        $from = $m->sender_type === 'visitor'
+        $from = $message->sender_type === 'visitor'
             ? 'user'
-            : (in_array($m->sender_type, ['agent', 'ai']) ? 'agent' : 'system');
+            : (in_array($message->sender_type, ['agent', 'ai'], true) ? 'agent' : 'system');
 
         $senderName = $from === 'user'
             ? 'You'
-            : ($m->sender_type === 'ai' ? 'AI Assistant' : ($from === 'agent' ? 'Agent' : 'System'));
+            : ($message->sender_type === 'ai'
+                ? 'AI Assistant'
+                : ($from === 'agent' ? 'Agent' : 'System'));
 
         return [
-            'id' => $m->id,
+            'id' => $message->id,
             'from' => $from,
-            'sender_type' => $m->sender_type,
+            'sender_type' => $message->sender_type,
             'sender_name' => $senderName,
-            'text' => $m->message,
-            'created_at' => optional($m->created_at)->toIso8601String(),
+            'text' => $message->message,
+            'created_at' => optional($message->created_at)->toIso8601String(),
         ];
     }
 }
