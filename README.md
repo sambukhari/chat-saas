@@ -36,6 +36,25 @@ After seeding, the password for each account is `11223344`:
 
 `/login` redirects to the working agent login. The public landing page includes the original marketing sections, carousel, FAQ, and a React chat demonstration.
 
+## Deploy without Node.js on the server
+
+Production frontend assets are committed in [public/build](public/build), including the Vite manifest, JavaScript chunks, stylesheets, and fonts. The server does not need Node.js or an npm build.
+
+After pulling the `v2` branch into your existing server checkout:
+
+```sh
+git pull --ff-only origin v2
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force
+php artisan optimize:clear
+php artisan config:cache
+php artisan view:cache
+```
+
+Keep the server's existing `.env` and application key. Set `APP_ENV=production`, `APP_DEBUG=false`, and the production `APP_URL`. Point the web server document root at `public`. If a development `public/hot` file was uploaded, remove it so Laravel uses the committed manifest. Restart any long-running queue workers after deployment.
+
+When frontend source changes, run `npm ci` and `npm run build` locally, then commit the updated `public/build` directory together with the source changes. Keep `public/hot`, `node_modules`, and `.env` out of Git.
+
 ## Frontend structure
 
 - [React entry point](resources/js/app.jsx) initializes Inertia and loads pages on demand.
