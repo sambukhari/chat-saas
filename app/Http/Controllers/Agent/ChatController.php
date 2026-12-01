@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 
 class ChatController extends Controller
 {
@@ -33,7 +34,7 @@ class ChatController extends Controller
         }
 
         $conversations = $query
-            ->with('messages')
+            ->with(['messages', 'site:id,domain', 'agent:id,name'])
             ->withCount([
                 'messages as unread_count' => function ($q) {
                     $q->where('sender_type', 'visitor')
@@ -60,7 +61,7 @@ class ChatController extends Controller
             ->get()
             ->sum('unread_count');
 
-        return view('agent.chats.index', compact(
+        return Inertia::render('Agent/Chats/Index', compact(
             'conversations',
             'status',
             'totalUnread',
@@ -122,9 +123,11 @@ class ChatController extends Controller
 
         $conversation->load([
             'messages' => fn ($query) => $query->orderBy('id'),
+            'site:id,domain',
+            'agent:id,name',
         ]);
 
-        return view('agent.chats.show', compact('conversation'));
+        return Inertia::render('Agent/Chats/Show', compact('conversation'));
     }
 
     public function join(Request $request, Conversation $conversation)

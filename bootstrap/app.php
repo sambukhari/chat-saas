@@ -12,6 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [\App\Http\Middleware\HandleInertiaRequests::class]);
+
         $middleware->alias([
             'auth.admin' => \App\Http\Middleware\RedirectIfNotAdmin::class,
             'auth.company' => \App\Http\Middleware\RedirectIfNotCompany::class,

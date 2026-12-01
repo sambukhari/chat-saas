@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
 use App\Models\Conversation;
+use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
@@ -13,9 +14,10 @@ class DashboardController extends Controller
         $agentId = Auth::guard('agent')->id();
         $companyId = Auth::guard('agent')->user()->company_id;
 
-        return view('agent.dashboard', [
-            'myOpen' => Conversation::where('company_id',$companyId)->where('assigned_agent_id',$agentId)->where('status','open')->count(),
-            'unassignedOpen' => Conversation::where('company_id',$companyId)->whereNull('assigned_agent_id')->where('status','open')->count(),
+        return Inertia::render('Dashboard', [
+            'sitesCount' => \App\Models\CompanySite::where('company_id', $companyId)->count(),
+            'myOpen' => Conversation::where('company_id', $companyId)->where('assigned_agent_id', $agentId)->where('status', 'open')->count(),
+            'unassignedOpen' => Conversation::where('company_id', $companyId)->whereNull('assigned_agent_id')->where('status', 'open')->count(),
         ]);
     }
 }

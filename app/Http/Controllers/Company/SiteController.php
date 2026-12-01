@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
+use App\Models\CompanySite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\CompanySite;
 use Illuminate\Support\Str;
+use Inertia\Inertia;
 
 class SiteController extends Controller
 {
@@ -16,12 +17,12 @@ class SiteController extends Controller
 
         $sites = CompanySite::where('company_id', $companyId)->latest()->get();
 
-        return view('company.sites.index', compact('sites'));
+        return Inertia::render('Company/Sites/Index', compact('sites'));
     }
 
     public function create()
     {
-        return view('company.sites.create');
+        return Inertia::render('Company/Sites/Form');
     }
 
     public function store(Request $request)
@@ -29,14 +30,14 @@ class SiteController extends Controller
         $companyId = Auth::guard('company')->id();
 
         $request->validate([
-            'domain' => 'required|string'
+            'domain' => 'required|string',
         ]);
 
         CompanySite::create([
             'company_id' => $companyId,
             'domain' => $request->domain,
             'widget_key' => Str::uuid(),
-            'is_active' => true
+            'is_active' => true,
         ]);
 
         return redirect()->route('company.sites.index');
@@ -46,7 +47,9 @@ class SiteController extends Controller
     {
         $companyId = Auth::guard('company')->id();
 
-        if ($site->company_id != $companyId) abort(403);
+        if ($site->company_id != $companyId) {
+            abort(403);
+        }
 
         $site->delete();
 

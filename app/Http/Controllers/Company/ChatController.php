@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
 use App\Models\Conversation;
+use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 
 class ChatController extends Controller
 {
@@ -16,6 +17,6 @@ class ChatController extends Controller
             ->latest()
             ->get();
 
-        return view('company.chats.index', compact('conversations'));
+        return Inertia::render('Company/Chats/Index', compact('conversations'));
     }
 }

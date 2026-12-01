@@ -1,59 +1,62 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Ezead Chat — v2
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Laravel 12 with React 19 and Inertia 2. The existing portal URLs, authentication guards, database records, widget API, email delivery, and AI jobs are retained.
 
-## About Laravel
+## Local setup
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Requires PHP 8.2+, Composer, Node.js 22.12+, and SQLite (or a configured Laravel database).
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+```sh
+composer install
+npm ci
+cp .env.example .env # only when .env does not exist
+php artisan key:generate # only for a new environment
+php artisan migrate
+php artisan db:seed # optional demo accounts
+php artisan storage:link
+npm run build
+php artisan serve --host=127.0.0.1 --port=8001
+```
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Set `APP_URL=http://127.0.0.1:8001` and `PHP_CLI_SERVER_WORKERS=4` in your local environment. Multiple PHP workers let SSE connections run alongside page and message requests on macOS/Linux.
 
-## Learning Laravel
+For frontend development, run `npm run dev` in another terminal. For database-backed background jobs, also run `php artisan queue:listen --tries=1 --timeout=0`. The existing `composer run dev` command starts Laravel, the queue listener, logs, and Vite together on Laravel's default port 8000; match `APP_URL` to the port you use.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+AI replies require `OPENAI_API_KEY` in `.env`. The default mail driver logs messages locally; configure a mail transport to deliver agent invitations and waiting-chat notifications.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Demo portals
 
-## Laravel Sponsors
+After seeding, the password for each account is `11223344`:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+| Portal | URL | Email |
+| --- | --- | --- |
+| Admin | `/admin/login` | `admin@demo.com` |
+| Company | `/company/login` | `company@demo.com` |
+| Agent | `/agent/login` | `agent@demo.com` |
 
-### Premium Partners
+`/login` redirects to the working agent login. The public landing page includes the original marketing sections, carousel, FAQ, and a React chat demonstration.
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+## Frontend structure
 
-## Contributing
+- [React entry point](resources/js/app.jsx) initializes Inertia and loads pages on demand.
+- [Pages](resources/js/Pages) contain role dashboards, login, CRUD forms, inbox, and chat.
+- [Workspace layout](resources/js/Layouts/WorkspaceLayout.jsx) persists navigation across Inertia visits.
+- [Shared components](resources/js/Components) provide forms, validation, tables, filtering, and pagination.
+- [Agent event hook](resources/js/hooks/useAgentEvents.js) owns one SSE connection per workspace, reconnects, updates unread counts, and cleans up on logout. Conversations also poll for missed messages.
+- [Styles](resources/css) retain the workspace and landing designs.
+- [Inertia middleware](app/Http/Middleware/HandleInertiaRequests.php) shares the current portal identity, flash messages, and agent websites/unread counts.
+- [Root template](resources/views/app.blade.php) boots React. Email templates remain Blade.
+- [Embeddable widget](resources/widget/ezead-chat.js) remains a standalone JavaScript client so third-party websites do not need React or Inertia. Its script URL and API contracts are unchanged.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Forms use Inertia's form helper and existing Laravel validation. Authentication uses Laravel sessions and CSRF protection. Chat join/reply/leave/close requests retain their existing JSON endpoints. Website widget keys still enforce the configured domain.
 
-## Code of Conduct
+The v2 migration adds nullable remember tokens to the three portal account tables; it preserves existing records. Run `php artisan migrate` when deploying this branch.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Verification
 
-## Security Vulnerabilities
+```sh
+php artisan test
+npm run build
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Feature tests cover all Inertia pages, each portal's login/logout, CRUD and invitation email delivery, active state updates, tenant isolation, unread messages, chat lifecycle, widget sessions, and AI job dispatch. AI dispatch is tested with a fake bus; live model responses require configured credentials.

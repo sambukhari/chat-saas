@@ -1,26 +1,21 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\AuthController as AdminAuth;
-use App\Http\Controllers\Admin\DashboardController as AdminDashboard;
-
-use App\Http\Controllers\Company\AuthController as CompanyAuth;
-use App\Http\Controllers\Company\DashboardController as CompanyDashboard;
-
-use App\Http\Controllers\Agent\AuthController as AgentAuth;
-use App\Http\Controllers\Agent\DashboardController as AgentDashboard;
-
-use App\Http\Controllers\Company\SiteController;
-use App\Http\Controllers\Company\AgentController;
-use App\Http\Controllers\Company\ChatController;
-
-use App\Http\Controllers\Agent\ChatController as AgentChatController;
 use App\Http\Controllers\Admin\CompanyController;
-use App\Http\Controllers\Widget\WidgetScriptController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboard;
 use App\Http\Controllers\Agent\AgentEventController;
+use App\Http\Controllers\Agent\AuthController as AgentAuth;
+use App\Http\Controllers\Agent\ChatController as AgentChatController;
+use App\Http\Controllers\Agent\DashboardController as AgentDashboard;
+use App\Http\Controllers\Company\AgentController;
+use App\Http\Controllers\Company\AuthController as CompanyAuth;
+use App\Http\Controllers\Company\ChatController;
+use App\Http\Controllers\Company\DashboardController as CompanyDashboard;
+use App\Http\Controllers\Company\SiteController;
+use App\Http\Controllers\Widget\WidgetScriptController;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/widget/ezead-chat.js', [WidgetScriptController::class, 'script'])->name('widget.script');
-
 
 Route::middleware('auth.company')->prefix('company')->group(function () {
 
@@ -36,8 +31,6 @@ Route::middleware('auth.company')->prefix('company')->group(function () {
 
     Route::get('chats', [ChatController::class, 'index'])->name('company.chats.index');
 });
-
-Route::get('/', fn() => redirect()->route('admin.login'));
 
 // ADMIN
 Route::prefix('admin')->group(function () {
@@ -90,9 +83,9 @@ Route::prefix('agent')->group(function () {
 });
 
 Route::get('/', function () {
-    return view('welcome');
+    return \Inertia\Inertia::render('Welcome');
 });
 
 Route::get('/login', function () {
-    return view('lightmode.login');
+    return redirect()->route('agent.login');
 });

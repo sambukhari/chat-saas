@@ -1,0 +1,126 @@
+.inertia-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 18px;
+    border-top: 1px solid var(--border);
+}
+.sidebar-backdrop {
+    border: 0;
+}
+.copy-script {
+    min-width: 260px;
+}
+.widget-key {
+    display: inline-block;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+.message-preview {
+    max-width: 260px;
+    display: inline-block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.login-shell {
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 30px 20px;
+    background: #f3f7f5;
+}
+.login-card {
+    width: 100%;
+    max-width: 440px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 38px;
+    box-shadow: 0 12px 40px #153c3510;
+}
+.login-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 28px;
+    color: #21463d;
+    font-weight: 750;
+    margin-bottom: 30px;
+}
+.login-brand .brand-icon {
+    color: white;
+    background: var(--teal);
+}
+.login-card h1 {
+    font-size: 24px;
+    margin-bottom: 8px;
+    text-align: center;
+}
+.login-card > p {
+    font-size: 12px;
+    text-align: center;
+    color: var(--muted);
+    margin-bottom: 28px;
+}
+.password-field {
+    position: relative;
+}
+.password-field .form-control {
+    padding-right: 46px;
+}
+.password-field button {
+    position: absolute;
+    right: 9px;
+    top: 6px;
+    border: none;
+    background: none;
+    color: #8a9f95;
+    width: 30px;
+    height: 30px;
+}
+.portal-switch {
+    margin-top: 24px;
+    padding-top: 22px;
+    border-top: 1px solid var(--border);
+    text-align: center;
+}
+.portal-switch p {
+    color: var(--muted);
+    font-size: 10px;
+    margin-bottom: 12px;
+}
+.portal-switch > div {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+.login-remember {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 7px 0 22px;
+}
+.login-remember input {
+    accent-color: var(--teal);
+}
+.login-card .btn.w-100 {
+    min-height: 43px;
+}
+.close-conversation {
+    margin-top: 18px;
+    width: 100%;
+}
+@media (max-width: 575px) {
+    .login-card {
+        padding: 28px 22px;
+    }
+    .message-preview {
+        max-width: 180px;
+    }
+}

@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
 use App\Models\Conversation;
+use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
@@ -12,9 +13,10 @@ class DashboardController extends Controller
     {
         $companyId = Auth::guard('company')->id();
 
-        return view('company.dashboard', [
-            'openConversations' => Conversation::where('company_id', $companyId)->where('status','open')->count(),
-            'closedConversations' => Conversation::where('company_id', $companyId)->where('status','closed')->count(),
+        return Inertia::render('Dashboard', [
+            'teamCount' => \App\Models\Agent::where('company_id', $companyId)->count(),
+            'openConversations' => Conversation::where('company_id', $companyId)->where('status', 'open')->count(),
+            'closedConversations' => Conversation::where('company_id', $companyId)->where('status', 'closed')->count(),
         ]);
     }
 }

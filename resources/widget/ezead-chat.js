@@ -100,415 +100,59 @@
 
     const style = create("style");
     style.innerHTML = `
-#sc-header button {
-    background: rgba(255, 255, 255, 0.15);
-    border: none;
-    color: white;
-    cursor: pointer;
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: background 0.2s ease;
-}
-@media(max-width:480px){#sc-box{width:calc(100vw - 20px);height:calc(100vh - 140px)}}
-#sc-widget {
-        position: fixed;
-        bottom: 60px;
-        right: 5px;
-        z-index: 9999;
-        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    }
-
-    /* System message */
-    .sc-system {
-        max-width: 100%;
-        margin: 12px auto;
-        padding: 8px 14px;
-        font-size: 12px;
-        color: #6b7280;
-        text-align: center;
-        background: #f3f4f6;
-        border-radius: 8px;
-    }
-
-    /* Time under system message */
-    .sc-system .sc-time {
-        font-size: 11px;
-        margin-top: 2px;
-        color: #9ca3af;
-    }
-
-    .sc-error {
-        border-color: #dc2626 !important;
-    }
-
-    .sc-error-text {
-        color: #dc2626;
-        font-size: 12px;
-        margin-top: 4px;
-    }
-
-
-    /* Floating button */
-    #sc-toggle {
-        width: 60px;
-        height: 60px;
-        border-radius: 50%;
-        background: linear-gradient(135deg, #0074a3, #005a7d);
-        color: white;
-        border: none;
-        cursor: pointer;
-        box-shadow: 0 8px 25px rgba(0, 116, 163, 0.35);
-        font-size: 24px;
-        transition: all 0.3s ease;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    #sc-toggle:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 12px 35px rgba(0, 116, 163, 0.45);
-    }
-
-    #sc-toggle:active {
-        transform: translateY(-1px);
-    }
-    #sc-toggle img.chat-icon {
-        width: 28px;
-        height: 28px;
-        object-fit: contain;
-    }
-    #sc-close img.close-chat-icon {
-        width: 12px;
-        height: 12px;
-        object-fit: contain;
-    }
-    /* Chat box */
-    #sc-box {
-        width: 360px;
-        height: 520px;
-        background: #fff;
-        border-radius: 16px;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-        display: none;
-        flex-direction: column;
-        overflow: hidden;
-        margin-bottom: 12px;
-    }
-
-    /* Header */
-    #sc-header {
-        background: linear-gradient(135deg, #0074a3, #005a7d);
-        color: white;
-        padding: 18px 16px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-
-    #sc-header h3 {
-        font-size: 18px;
-        font-weight: 600;
-        margin: 0 0 4px 0;
-    }
-
-    #sc-header small {
-        font-size: 13px;
-        opacity: 0.9;
-    }
-
-    #sc-header button {
-        background: rgba(255, 255, 255, 0.15);
-        border: none;
-        color: white;
-        cursor: pointer;
-        width: 32px;
-        height: 32px;
-        border-radius: 6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: background 0.2s ease;
-    }
-
-    #sc-header button:hover {
-        background: rgba(255, 255, 255, 0.25);
-    }
-
-    /* Messages */
-    #sc-messages {
-        flex: 1;
-        padding: 16px;
-        overflow-y: auto;
-        background: #fff;
-    }
-
-    #sc-messages::-webkit-scrollbar {
-        width: 6px;
-    }
-
-    #sc-messages::-webkit-scrollbar-track {
-        background: transparent;
-    }
-
-    #sc-messages::-webkit-scrollbar-thumb {
-        background: #d1d5db;
-        border-radius: 3px;
-    }
-
-    #sc-messages::-webkit-scrollbar-thumb:hover {
-        background: #9ca3af;
-    }
-
-    /* Date separator */
-    .sc-date-sep {
-        text-align: center;
-        font-size: 12px;
-        color: #6b7280;
-        margin: 16px 0;
-        user-select: none;
-        font-weight: 500;
-    }
-
-    /* Message bubbles */
-    .sc-msg {
-        max-width: 75%;
-        margin-bottom: 10px;
-        padding: 10px 14px;
-        border-radius: 16px;
-        font-size: 14px;
-        line-height: 1.5;
-        word-break: break-word;
-    }
-
-    .sc-user {
-        background: linear-gradient(135deg, #0074a3, #005a7d);
-        color: white;
-        margin-left: auto;
-        border-bottom-right-radius: 4px;
-    }
-
-    .sc-agent {
-        background: #e5e7eb;
-        color: #111827;
-        margin-right: auto;
-        border-bottom-left-radius: 4px;
-    }
-
-    /* Time under bubble */
-    .sc-time {
-        font-size: 11px;
-        margin-top: 6px;
-        opacity: 0.8;
-        user-select: none;
-    }
-
-    .sc-user .sc-time {
-        color: rgba(255, 255, 255, 0.9);
-        text-align: right;
-    }
-
-    .sc-agent .sc-time {
-        color: #6b7280;
-        text-align: left;
-    }
-
-    /* Guest form */
-    #sc-form {
-        padding: 24px 20px;
-        background: #fff;
-    }
-
-    #sc-form h3 {
-        font-size: 22px;
-        color: #111827;
-        margin-bottom: 8px;
-        text-align: center;
-    }
-
-    #sc-form h4 {
-        font-size: 16px;
-        color: #374151;
-        margin-bottom: 16px;
-        text-align: center;
-        font-weight: 500;
-    }
-
-    #sc-form p {
-        font-size: 13px;
-        color: #6b7280;
-        margin-bottom: 20px;
-        text-align: center;
-        line-height: 1.6;
-    }
-
-    #sc-form input {
-        width: 100%;
-        padding: 12px 14px;
-        margin-bottom: 12px;
-        border-radius: 8px;
-        border: 2px solid #e5e7eb;
-        font-size: 14px;
-        transition: all 0.3s ease;
-        outline: none;
-    }
-
-    #sc-form input:focus {
-        border-color: #0074a3;
-        box-shadow: 0 0 0 3px rgba(0, 116, 163, 0.1);
-    }
-
-    #sc-form input::placeholder {
-        color: #9ca3af;
-    }
-
-    #sc-form button {
-        width: 100%;
-        padding: 12px;
-        background: linear-gradient(135deg, #0074a3, #005a7d);
-        color: white;
-        border: none;
-        border-radius: 8px;
-        cursor: pointer;
-        font-size: 15px;
-        font-weight: 600;
-        transition: all 0.3s ease;
-        margin-top: 8px;
-    }
-
-    #sc-form button:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 20px rgba(0, 116, 163, 0.3);
-    }
-
-    #sc-form button:active {
-        transform: translateY(0);
-    }
-
-    /* Message input */
-    #sc-input {
-        padding: 14px;
-        border-top: 1px solid #e5e7eb;
-        display: none;
-        gap: 8px;
-        background: #fff;
-    }
-
-    #sc-input input {
-        flex: 1;
-        padding: 11px 16px;
-        border-radius: 24px;
-        border: 2px solid #e5e7eb;
-        font-size: 14px;
-        outline: none;
-        transition: all 0.3s ease;
-    }
-
-    #sc-input input:focus {
-        border-color: #0074a3;
-        box-shadow: 0 0 0 3px rgba(0, 116, 163, 0.1);
-    }
-    .signature {
-        display: flex;
-        flex-direction: row;
-        flex-wrap: nowrap;
-        justify-content: center;
-        align-items: center;
-        padding-bottom: 12px;
-        font-size: 12px;
-        height: 20px;
-    }
-
-    #sc-input button {
-        background: linear-gradient(135deg, #0074a3, #005a7d);
-        border: none;
-        color: white;
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.3s ease;
-        flex-shrink: 0;
-    }
-
-    #sc-input button:hover {
-        transform: scale(1.05);
-        box-shadow: 0 4px 12px rgba(0, 116, 163, 0.3);
-    }
-
-    #sc-input button:active {
-        transform: scale(0.98);
-    }
-
-    /* Message row */
-    .sc-row {
-        display: flex;
-        align-items: flex-start;
-        gap: 10px;
-        margin-bottom: 12px;
-    }
-
-    .sc-row.sc-user-row {
-        flex-direction: row-reverse;
-    }
-
-    /* Avatar */
-    .sc-avatar {
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        background: #9ca3af;
-        color: white;
-        font-size: 13px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        user-select: none;
-        font-weight: 600;
-    }
-
-    .sc-avatar.agent {
-        background: linear-gradient(135deg, #0074a3, #005a7d);
-    }
-
-    .sc-avatar.user {
-        background: linear-gradient(135deg, #0074a3, #005a7d);
-        font-size: 11px;
-    }
-
-    .sc-avatar.system {
-        background: #6b7280;
-    }
-
-    /* Name label */
-    .sc-name {
-        font-size: 12px;
-        font-weight: 600;
-        margin-bottom: 5px;
-        color: #374151;
-    }
-
-    .sc-user .sc-name {
-        text-align: right;
-        color: rgba(255, 255, 255, 0.95);
-    }
-
-    /* Mobile Responsive */
-    @media (max-width: 480px) {
-        #sc-box {
-            width: calc(100vw - 20px);
-            height: calc(100vh - 140px);
-            max-width: 360px;
-        }
-    }
+#sc-widget, #sc-widget * {box-sizing:border-box;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
+#sc-widget {position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;align-items:flex-end;color:#233e49;font-size:14px;line-height:1.5;text-align:left;}
+#sc-widget button {cursor:pointer;transition:background .15s,box-shadow .15s;}
+#sc-widget button:focus-visible {outline:3px solid #63c6ad;outline-offset:3px;}
+#sc-toggle {order:2;width:58px;height:58px;border-radius:19px;background:#0b8275;color:white;border:1px solid #ffffff33;box-shadow:0 5px 20px #173f3c30;display:flex;align-items:center;justify-content:center;margin-left:auto;}
+#sc-toggle:hover {background:#096b62;box-shadow:0 7px 25px #173f3c40;}
+#sc-widget svg {width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+#sc-box {order:1;width:385px;height:590px;max-height:calc(100dvh - 120px);background:#fff;border-radius:20px;box-shadow:0 16px 70px #163e4033,0 0 0 1px #173f3c0c;display:none;flex-direction:column;overflow:hidden;margin-bottom:14px;}
+#sc-header {background:#153d40;color:white;padding:22px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;gap:12px;}
+#sc-header .sc-header-identity {display:flex;align-items:center;gap:12px;min-width:0;}
+#sc-header .sc-brand-mark {width:36px;height:36px;display:grid;place-items:center;background:#ffffff13;border-radius:11px;flex-shrink:0;color:#84d9bf;}
+#sc-header strong {font-size:14px;font-weight:600;display:block;overflow-wrap:anywhere;line-height:1.5;}
+#sc-header small {font-size:10px;color:#accbc5;display:flex;gap:6px;align-items:center;margin-top:3px;}
+#sc-header small::before {content:"";width:5px;height:5px;background:#79d8ad;border-radius:50%;}
+#sc-header button {border:1px solid #ffffff16;background:#ffffff08;color:#b6d0ca;width:29px;height:29px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;}
+#sc-header button:hover {background:#ffffff20;}
+#sc-header button svg {width:13px;height:13px;}
+#sc-messages {flex:1;min-height:0;overflow-y:auto;padding:19px;background:#f7faf9;scrollbar-width:thin;scrollbar-color:#d3e2dc transparent;}
+#sc-messages:empty {flex:0;padding:0;}
+#sc-widget .sc-date-sep {text-align:center;font-size:9px;color:#9aaaa5;margin:13px 0 22px;letter-spacing:.6px;text-transform:uppercase;}
+#sc-widget .sc-row {display:flex;align-items:flex-end;gap:7px;margin-bottom:17px;}
+#sc-widget .sc-row.sc-user-row {flex-direction:row-reverse;}
+#sc-widget .sc-msg {max-width:81%;padding:12px 14px;border-radius:12px;font-size:12px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap;}
+#sc-widget .sc-user {background:#dcf0e7;color:#325d4d;border:1px solid #d2e9dd;border-bottom-right-radius:3px;margin-left:auto;}
+#sc-widget .sc-agent {background:white;color:#4a6269;border:1px solid #e2ebe6;border-bottom-left-radius:3px;margin-right:auto;}
+#sc-widget .sc-avatar {width:26px;height:26px;border-radius:8px;background:#e1eee7;color:#5b8e75;font-size:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+#sc-widget .sc-avatar.user {background:#e7ecea;color:#82968b;}
+#sc-widget .sc-name {font-size:9px;font-weight:600;color:#769187;margin-bottom:5px;}
+#sc-widget .sc-time {font-size:8px;margin-top:6px;color:#91a69b;white-space:normal;text-align:right;}
+#sc-widget .sc-system {font-size:10px;text-align:center;color:#94a79d;margin:15px 0;}
+#sc-widget .sc-system .sc-time {display:none;}
+#sc-form {padding:30px 25px;background:#fff;flex:1;overflow-y:auto;}
+#sc-form .sc-greeting-icon {display:grid;place-items:center;width:46px;height:46px;background:#eaf4ee;color:#3a9579;border-radius:14px;margin-bottom:21px;}
+#sc-form h3 {font-size:25px;line-height:1.3;color:#24453c;letter-spacing:-.7px;margin:0 0 7px;font-weight:650;}
+#sc-form h4 {font-size:13px;font-weight:400;color:#5f7c70;margin:0 0 12px;}
+#sc-form p {font-size:11px;color:#8c9e94;line-height:1.8;margin:0 0 23px;}
+#sc-form label {display:block;font-size:10px;font-weight:550;color:#667d71;margin-bottom:7px;}
+#sc-form input {width:100%;border:1px solid #dfe8e2;background:#fcfdfc;color:#395448;font-size:12px;border-radius:8px;padding:11px 12px;margin-bottom:15px;outline:0;box-shadow:none;}
+#sc-form input::placeholder {color:#acb9b0;}
+#sc-form input:focus,#sc-input input:focus {border-color:#7bb69b;box-shadow:0 0 0 3px #0b827510;}
+#sc-form button {width:100%;border:0;border-radius:8px;background:#0b8275;color:white;font-size:12px;font-weight:600;padding:13px;margin-top:5px;}
+#sc-form button:hover {background:#096b62;}
+#sc-widget .sc-error {border-color:#ca6960!important;}
+#sc-widget .sc-error-text {color:#b7675b;font-size:10px;margin:0 0 10px;}
+#sc-input {padding:15px 17px;border-top:1px solid #e4ece6;display:none;gap:9px;background:white;flex-shrink:0;}
+#sc-input input {min-width:0;flex:1;border:1px solid #e0e9e3;background:#f8fbf9;border-radius:9px;padding:11px 13px;outline:0;font-size:12px;color:#435f50;}
+#sc-input input::placeholder {color:#9aac9e;}
+#sc-input button {width:39px;height:39px;border:0;border-radius:10px;background:#0b8275;color:white;display:grid;place-items:center;flex-shrink:0;}
+#sc-input button svg {width:18px;height:18px;}
+#sc-widget .signature {padding:12px;margin:0;border-top:1px solid #edf2ee;font-size:9px;color:#9dad9f;text-align:center;background:#fcfdfc;flex-shrink:0;}
+#sc-widget .signature a {color:#6b8876;font-weight:600;text-decoration:none;}
+@media(max-width:480px) {#sc-widget {right:14px;bottom:14px;}#sc-box {width:calc(100vw - 28px);height:590px;max-height:calc(100dvh - 100px);border-radius:16px;}#sc-header {padding:18px;}#sc-form {padding:23px;}#sc-toggle {width:53px;height:53px;border-radius:17px;}}
+@media(prefers-reduced-motion:reduce) {#sc-widget * {transition:none!important;}}
 `;
     document.head.appendChild(style);
 
@@ -519,35 +163,30 @@
     const widget = create("div");
     widget.id = "sc-widget";
     widget.innerHTML = `
-<button id="sc-toggle" aria-label="Open Chat" onclick="toggleChat()">
-    <img src="https://chat.ezead.com/images/chat.png" alt="Chat" class="chat-icon">
+<button id="sc-toggle" aria-label="Open chat" aria-expanded="false" aria-controls="sc-box">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 2V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/><path d="M7 10h9M7 14h6"/></svg>
 </button>
-<div id="sc-box">
+<div id="sc-box" role="region" aria-label="Customer support chat">
     <div id="sc-header">
-        <div>
-            <strong id="company_name">${widgetName}</strong><br>
-            <small>We are here to help</small>
-        </div>
-        <button id="sc-close" aria-label="Close Chat">
-            <img src="https://chat.ezead.com/images/cancel.png" alt="Chat Close" class="close-chat-icon">
-        </button>
+        <div class="sc-header-identity"><span class="sc-brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13V11a8 8 0 0 1 16 0v2M4 12H2v6h4v-6ZM20 12h2v6h-4v-6ZM20 18c0 3-3 3-7 3"/></svg></span><div><strong id="company_name">${widgetName}</strong><small>A friendly team, here to help</small></div></div>
+        <button id="sc-close" aria-label="Close chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
     </div>
-    <div id="sc-messages"></div>
+    <div id="sc-messages" role="log" aria-label="Chat messages" aria-live="polite"></div>
     <div id="sc-form">
-        <h3>Hi there 👋</h3>
-        <h4>How can we help you?</h4>
-        <p>To start the chat, please provide your name and email. Our support team will be with you shortly!</p>
-        <input id="g-name" placeholder="Your name">
-        <input id="g-email" placeholder="Email address">
-        <button id="start-chat">Start Chat</button>
+        <span class="sc-greeting-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l-3 2V11a8 8 0 0 1 18 0Z"/><path d="M7 10h8M7 14h5"/></svg></span>
+        <h3>Let’s talk.</h3>
+        <h4>Good conversations start with hello.</h4>
+        <p>Have a question? Share a few details and we’ll help you find the right answer.</p>
+        <label for="g-name">Your name</label><input id="g-name" placeholder="Alex Morgan" autocomplete="name">
+        <label for="g-email">Email address</label><input id="g-email" type="email" placeholder="alex@company.com" autocomplete="email">
+        <button id="start-chat">Start a conversation &nbsp; →</button>
     </div>
     <div id="sc-input">
-        <input id="chat-text" placeholder="Type message...">
-        <button id="send-msg">➤</button>
+        <input id="chat-text" aria-label="Your message" placeholder="Write your message…" maxlength="3000">
+        <button id="send-msg" aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
     </div>
-    <p class="signature"><span> Powered By: <a href="https://ezeadmedia.com/"> EzeAd Media Group </a> <span></p>
+    <p class="signature">Conversations powered by <a href="https://ezeadmedia.com/" target="_blank" rel="noopener">ezead</a></p>
 </div>
-
 `;
     document.body.appendChild(widget);
 
@@ -557,7 +196,11 @@
 
     function toggleChat() {
         const box = qs("sc-box");
-        box.style.display = box.style.display === "flex" ? "none" : "flex";
+        const open = box.style.display !== "flex";
+        box.style.display = open ? "flex" : "none";
+        qs("sc-toggle").setAttribute("aria-expanded", String(open));
+        if (open) (conversationUuid ? qs("chat-text") : qs("g-name"))?.focus();
+        else qs("sc-toggle").focus();
     }
 
     qs("sc-toggle").onclick = toggleChat;
@@ -819,7 +462,7 @@
                 }
                 else{
                     const company_name = qs("company_name");
-                    company_name.innerHTML= res.site_name+" Live Chat"
+                    company_name.textContent = res.site_name + " Support"
                 }
             })
             .catch(() => {

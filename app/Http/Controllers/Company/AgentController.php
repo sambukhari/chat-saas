@@ -3,13 +3,13 @@
 namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
+use App\Mail\AgentCredentialsMail;
+use App\Models\Agent;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\Agent;
 use Illuminate\Support\Facades\Hash;
-use App\Mail\AgentCredentialsMail;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Log;
+use Inertia\Inertia;
 
 class AgentController extends Controller
 {
@@ -19,12 +19,12 @@ class AgentController extends Controller
 
         $agents = Agent::where('company_id', $companyId)->get();
 
-        return view('company.agents.index', compact('agents'));
+        return Inertia::render('Company/Agents/Index', compact('agents'));
     }
 
     public function create()
     {
-        return view('company.agents.create');
+        return Inertia::render('Company/Agents/Form');
     }
 
     public function store(Request $request)
@@ -34,7 +34,7 @@ class AgentController extends Controller
         $request->validate([
             'name' => 'required',
             'email' => 'required|email|unique:agents',
-            'password' => 'required|min:6'
+            'password' => 'required|min:6',
         ]);
 
         $plainPassword = $request->password;
@@ -44,17 +44,13 @@ class AgentController extends Controller
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($plainPassword),
-            'is_active' => true
+            'is_active' => true,
         ]);
 
         try {
             Mail::to($agent->email)->send(
                 new AgentCredentialsMail($agent, $plainPassword)
             );
-
-            if (count(Mail::failures()) > 0) {
-                return back()->with('error', 'Email failed to send.');
-            }
 
             return back()->with('success', 'Agent created and email sent.');
 
@@ -67,7 +63,9 @@ class AgentController extends Controller
     {
         $companyId = Auth::guard('company')->id();
 
-        if ($agent->company_id != $companyId) abort(403);
+        if ($agent->company_id != $companyId) {
+            abort(403);
+        }
 
         $agent->delete();
 
